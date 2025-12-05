@@ -1,45 +1,75 @@
 /**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
- * @format
+ * App.tsx
+ * Root component aplikasi dengan:
+ * - Auto-login logic menggunakan onAuthStateChanged + AsyncStorage
+ * - Conditional navigation (AuthStack vs MainStack)
+ * - Loading screen saat cek auth state
  */
 
-import { NewAppScreen } from '@react-native/new-app-screen';
-import { StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
+import React, { useState, useEffect } from 'react';
 import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+  View,
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+} from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { auth, onAuthStateChanged, FirebaseUser } from './src/firebase/firebase';
+import { AuthStack, MainStack } from './src/navigation/AppNavigator';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-function App() {
-  const isDarkMode = useColorScheme() === 'dark';
+export default function App() {
+  const [isLoading, setIsLoading] = useState(true);
+  const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
+
+  useEffect(() => {
+    // Subscribe ke Firebase Auth state changes
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      console.log('Auth state changed:', user ? user.email : 'No user');
+      
+      if (user) {
+        // User sudah login
+        setCurrentUser(user);
+      } else {
+        // User belum login, hapus data dari AsyncStorage
+        setCurrentUser(null);
+        await AsyncStorage.removeItem('user').catch(console.error);
+      }
+      
+      setIsLoading(false);
+    });
+
+    // Cleanup subscription
+    return unsubscribe;
+  }, []);
+
+  // Loading screen saat checking auth
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#007AFF" />
+        <Text style={styles.loadingText}>Loading...</Text>
+      </View>
+    );
+  }
 
   return (
-    <SafeAreaProvider>
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <AppContent />
-    </SafeAreaProvider>
-  );
-}
-
-function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
-
-  return (
-    <View style={styles.container}>
-      <NewAppScreen
-        templateFileName="App.tsx"
-        safeAreaInsets={safeAreaInsets}
-      />
-    </View>
+    <NavigationContainer>
+      {currentUser ? <MainStack /> : <AuthStack />}
+    </NavigationContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  loadingContainer: {
     flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#f5f5f5',
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: '#666',
   },
 });
-
-export default App;
